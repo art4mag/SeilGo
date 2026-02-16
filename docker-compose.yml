@@ -1,0 +1,35 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: seilgo-postgres
+    environment:
+      POSTGRES_USER: seilgo
+      POSTGRES_PASSWORD: seilgo
+      POSTGRES_DB: seilgo
+    ports:
+      - "5432:5432"
+    volumes:
+      - seilgo_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U seilgo -d seilgo"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    container_name: seilgo-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - seilgo_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  seilgo_pg:
+  seilgo_redis:
