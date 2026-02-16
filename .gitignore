@@ -39,3 +39,4 @@ web/.vite/
 # Misc
 .tmp/
 .cache/
+.claude/settings.local.json
