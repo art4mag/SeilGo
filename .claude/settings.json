@@ -1,59 +1,32 @@
 {
-  "defaultMode": "default",
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
     "allow": [
-      "Bash(pwd)",
-      "Bash(ls *)",
-      "Bash(tree *)",
-      "Bash(cat *)",
-      "Bash(sed *)",
-      "Bash(awk *)",
-      "Bash(find . *)",
-      "Bash(grep *)",
-      "Bash(rg *)",
+      "Bash(ls*)",
+      "Bash(cat*)",
+      "Bash(rg*)",
+      "Bash(grep*)",
+      "Bash(find*)",
+      "Bash(tree*)",
 
-      "Bash(git status *)",
-      "Bash(git diff *)",
-      "Bash(git log *)",
-      "Bash(git branch *)",
-      "Bash(git rev-parse *)",
-      "Bash(git add *)",
-      "Bash(git restore *)",
-      "Bash(git checkout *)",
-      "Bash(git switch *)",
-      "Bash(git commit *)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git add*)",
+      "Bash(git commit*)",
+      "Bash(git push*)",
 
-      "Bash(node -v)",
-      "Bash(npm -v)",
-      "Bash(npm ci)",
-      "Bash(npm install)",
-      "Bash(npm run dev)",
-      "Bash(npm run build)",
-      "Bash(npm run test *)",
+      "Bash(npm*)",
+      "Bash(node*)",
 
-      "Bash(docker version)",
-      "Bash(docker compose version)",
-      "Bash(docker compose up -d)",
-      "Bash(docker compose ps)",
-      "Bash(docker compose logs *)"
-    ],
-    "ask": [
-      "Bash(git pull *)",
-      "Bash(git push *)",
-      "Bash(gh *)",
-      "Bash(docker compose down *)",
-      "Bash(docker compose rm *)"
+      "Bash(docker*)",
+      "Bash(docker compose*)"
     ],
     "deny": [
-      "Bash(sudo *)",
-      "Bash(rm *)",
       "Bash(curl *)",
-      "Bash(wget *)",
-
+      "Bash(rm -rf /*)",
       "Read(./.env)",
       "Read(./.env.*)",
-      "Edit(./.env)",
-      "Edit(./.env.*)"
+      "Read(./secrets/**)"
     ]
   }
 }
