@@ -1,0 +1,685 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ═══════════════════════════════════════
+// Аккаунты и сессии
+// ═══════════════════════════════════════
+
+model Account {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  phone         String?
+  passwordHash  String   @map("password_hash")
+  displayName   String?  @map("display_name")
+  isOwner       Boolean  @default(false) @map("is_owner")
+  status        AccountStatus @default(ACTIVE)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  sessions      AccountSession[]
+  companyRoles  CompanyRole[]
+  taskComments  TaskComment[]
+  ownerAudits   OwnerAudit[]
+
+  @@map("accounts")
+}
+
+enum AccountStatus {
+  ACTIVE
+  BANNED
+  RESTRICTED
+}
+
+model AccountSession {
+  id        String   @id @default(uuid())
+  accountId String   @map("account_id")
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  ip        String?
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@map("account_sessions")
+}
+
+// ═══════════════════════════════════════
+// Компании (Юр. лица)
+// ═══════════════════════════════════════
+
+model Company {
+  id             String   @id @default(uuid())
+  title          String
+  inn            String?
+  taxRatePercent Decimal  @default(6) @map("tax_rate_percent") @db.Decimal(5,2)
+  currency       String   @default("RUB")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  roles              CompanyRole[]
+  connections        MarketplaceConnection[]
+  products           Product[]
+  orders             Order[]
+  financeOperations  FinanceOperation[]
+  transfersFrom      CompanyTransfer[] @relation("TransferFrom")
+  transfersTo        CompanyTransfer[] @relation("TransferTo")
+  warehousesInternal WarehouseInternal[]
+  incomingBatches    IncomingBatch[]
+  shipments          Shipment[]
+  salesPlans         SalesPlanMonthly[]
+  boards             Board[]
+  notifications      Notification[]
+  apiJobs            ApiJob[]
+  apiRateLimits      ApiRateLimit[]
+  apiRawEvents       ApiRawEvent[]
+  costInputs         ProductCostInput[]
+  unitEconomicsCache ProductUnitEconomicsCache[]
+  adCampaigns        AdCampaign[]
+
+  @@map("companies")
+}
+
+model CompanyRole {
+  id        String   @id @default(uuid())
+  accountId String   @map("account_id")
+  companyId String   @map("company_id")
+  role      UserRole
+  createdAt DateTime @default(now()) @map("created_at")
+
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, companyId])
+  @@map("company_roles")
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  ANALYST
+  PRODUCT_MANAGER
+  PURCHASING
+  LOGISTICS
+  ACCOUNTANT
+}
+
+// ═══════════════════════════════════════
+// Подключения маркетплейсов
+// ═══════════════════════════════════════
+
+model MarketplaceConnection {
+  id                   String   @id @default(uuid())
+  companyId            String   @map("company_id")
+  marketplace          Marketplace
+  status               ConnectionStatus @default(NOT_CONNECTED)
+  credentialsEncrypted String?  @map("credentials_encrypted")
+  lastSyncAt           DateTime? @map("last_sync_at")
+  lastError            String?   @map("last_error")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  company              Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  units                MarketplaceUnit[]
+  warehousesMarketplace WarehouseMarketplace[]
+
+  @@unique([companyId, marketplace])
+  @@map("marketplace_connections")
+}
+
+enum Marketplace {
+  WB
+  OZON
+  YM
+}
+
+enum ConnectionStatus {
+  NOT_CONNECTED
+  CONNECTED
+  PARTIALLY_AVAILABLE
+  AUTH_ERROR
+  RATE_LIMITED
+}
+
+model MarketplaceUnit {
+  id           String   @id @default(uuid())
+  connectionId String   @map("connection_id")
+  unitType     String   @map("unit_type")
+  externalId   String   @map("external_id")
+  title        String
+  isActive     Boolean  @default(true) @map("is_active")
+  metaJson     Json?    @map("meta_json")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  connection   MarketplaceConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@map("marketplace_units")
+}
+
+// ═══════════════════════════════════════
+// Товары
+// ═══════════════════════════════════════
+
+model Product {
+  id                String   @id @default(uuid())
+  companyId         String   @map("company_id")
+  marketplace       Marketplace
+  unitId            String?  @map("unit_id")
+  externalProductId String?  @map("external_product_id")
+  article           String?
+  title             String
+  brand             String?
+  imageUrl          String?  @map("image_url")
+  category          String?
+  isActive          Boolean  @default(true) @map("is_active")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  company           Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  stocks            Stock[]
+  orderItems        OrderItem[]
+  costInputs        ProductCostInput[]
+  unitEconomicsCache ProductUnitEconomicsCache[]
+  shipmentItems     ShipmentItem[]
+  incomingBatchItems IncomingBatchItem[]
+
+  @@map("products")
+}
+
+// ═══════════════════════════════════════
+// Склады
+// ═══════════════════════════════════════
+
+model WarehouseInternal {
+  id        String   @id @default(uuid())
+  companyId String   @map("company_id")
+  title     String
+  address   String?
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  stocks    Stock[]
+  batches   IncomingBatch[]
+  shipments Shipment[]
+
+  @@map("warehouses_internal")
+}
+
+model WarehouseMarketplace {
+  id                  String   @id @default(uuid())
+  connectionId        String   @map("connection_id")
+  externalWarehouseId String   @map("external_warehouse_id")
+  title               String
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  connection          MarketplaceConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  stocks              Stock[]
+  costInputs          ProductCostInput[]
+  unitEconomicsCache  ProductUnitEconomicsCache[]
+
+  @@map("warehouses_marketplace")
+}
+
+// ═══════════════════════════════════════
+// Остатки
+// ═══════════════════════════════════════
+
+model Stock {
+  id                     String   @id @default(uuid())
+  productId              String   @map("product_id")
+  warehouseType          WarehouseType @map("warehouse_type")
+  warehouseInternalId    String?  @map("warehouse_internal_id")
+  warehouseMarketplaceId String?  @map("warehouse_marketplace_id")
+  quantity               Int      @default(0)
+  updatedAt              DateTime @updatedAt @map("updated_at")
+
+  product                Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  warehouseInternal      WarehouseInternal? @relation(fields: [warehouseInternalId], references: [id])
+  warehouseMarketplace   WarehouseMarketplace? @relation(fields: [warehouseMarketplaceId], references: [id])
+
+  @@map("stocks")
+}
+
+enum WarehouseType {
+  INTERNAL
+  MARKETPLACE
+}
+
+// ═══════════════════════════════════════
+// Заказы
+// ═══════════════════════════════════════
+
+model Order {
+  id                   String   @id @default(uuid())
+  companyId            String   @map("company_id")
+  marketplace          Marketplace
+  externalOrderId      String?  @map("external_order_id")
+  status               OrderStatus @default(NEW)
+  createdAtMarketplace DateTime @map("created_at_marketplace")
+  region               String?
+  revenueTotal         Decimal  @default(0) @map("revenue_total") @db.Decimal(12,2)
+  createdAt            DateTime @default(now()) @map("created_at")
+
+  company              Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  items                OrderItem[]
+
+  @@map("orders")
+}
+
+enum OrderStatus {
+  NEW
+  PROCESSING
+  DELIVERING
+  DELIVERED
+  RETURNED
+  CANCELLED
+}
+
+model OrderItem {
+  id        String   @id @default(uuid())
+  orderId   String   @map("order_id")
+  productId String   @map("product_id")
+  quantity  Int      @default(1)
+  price     Decimal  @db.Decimal(12,2)
+  revenue   Decimal  @db.Decimal(12,2)
+
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("order_items")
+}
+
+// ═══════════════════════════════════════
+// Финансы
+// ═══════════════════════════════════════
+
+model FinanceOperation {
+  id              String   @id @default(uuid())
+  companyId       String   @map("company_id")
+  marketplace     Marketplace?
+  operationType   FinanceOperationType @map("operation_type")
+  category        String?
+  amount          Decimal  @db.Decimal(12,2)
+  operationDate   DateTime @map("operation_date")
+  description     String?
+  transferGroupId String?  @map("transfer_group_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("finance_operations")
+}
+
+enum FinanceOperationType {
+  INCOME
+  EXPENSE
+  TRANSFER_OUT
+  TRANSFER_IN
+}
+
+model CompanyTransfer {
+  id            String   @id @default(uuid())
+  fromCompanyId String   @map("from_company_id")
+  toCompanyId   String   @map("to_company_id")
+  amount        Decimal  @db.Decimal(12,2)
+  description   String?
+  transferDate  DateTime @map("transfer_date")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  fromCompany   Company  @relation("TransferFrom", fields: [fromCompanyId], references: [id])
+  toCompany     Company  @relation("TransferTo", fields: [toCompanyId], references: [id])
+
+  @@map("company_transfers")
+}
+
+// ═══════════════════════════════════════
+// Реклама
+// ═══════════════════════════════════════
+
+model AdCampaign {
+  id                 String   @id @default(uuid())
+  companyId          String   @map("company_id")
+  marketplace        Marketplace
+  externalCampaignId String?  @map("external_campaign_id")
+  title              String
+  status             String   @default("active")
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  company            Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  stats              AdStatsDaily[]
+
+  @@map("ad_campaigns")
+}
+
+model AdStatsDaily {
+  id         String   @id @default(uuid())
+  campaignId String   @map("campaign_id")
+  date       DateTime @db.Date
+  spend      Decimal  @db.Decimal(12,2)
+  revenue    Decimal  @default(0) @db.Decimal(12,2)
+  orders     Int      @default(0)
+  drrPercent Decimal? @map("drr_percent") @db.Decimal(5,2)
+
+  campaign   AdCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, date])
+  @@map("ad_stats_daily")
+}
+
+// ═══════════════════════════════════════
+// Юнит-экономика
+// ═══════════════════════════════════════
+
+model ProductCostInput {
+  id                     String   @id @default(uuid())
+  productId              String   @map("product_id")
+  companyId              String   @map("company_id")
+  warehouseMarketplaceId String?  @map("warehouse_marketplace_id")
+  costPrice              Decimal  @map("cost_price") @db.Decimal(12,2)
+  packing                Decimal  @default(0) @db.Decimal(12,2)
+  deliveryToInternal     Decimal  @default(0) @map("delivery_to_internal") @db.Decimal(12,2)
+  otherCosts             Decimal  @default(0) @map("other_costs") @db.Decimal(12,2)
+  drrPlanPercent         Decimal? @map("drr_plan_percent") @db.Decimal(5,2)
+  minPriceManual         Decimal? @map("min_price_manual") @db.Decimal(12,2)
+  updatedAt              DateTime @updatedAt @map("updated_at")
+
+  product                Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  company                Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  warehouseMarketplace   WarehouseMarketplace? @relation(fields: [warehouseMarketplaceId], references: [id])
+
+  @@map("product_cost_inputs")
+}
+
+model ProductUnitEconomicsCache {
+  id                     String   @id @default(uuid())
+  productId              String   @map("product_id")
+  companyId              String   @map("company_id")
+  warehouseMarketplaceId String?  @map("warehouse_marketplace_id")
+  price                  Decimal  @db.Decimal(12,2)
+  marketplaceFees        Decimal  @default(0) @map("marketplace_fees") @db.Decimal(12,2)
+  logistics              Decimal  @default(0) @db.Decimal(12,2)
+  storage                Decimal  @default(0) @db.Decimal(12,2)
+  adSpendUnit            Decimal  @default(0) @map("ad_spend_unit") @db.Decimal(12,2)
+  costPrice              Decimal  @default(0) @map("cost_price") @db.Decimal(12,2)
+  taxAmount              Decimal  @default(0) @map("tax_amount") @db.Decimal(12,2)
+  profitNet              Decimal  @default(0) @map("profit_net") @db.Decimal(12,2)
+  marginPercent          Decimal? @map("margin_percent") @db.Decimal(5,2)
+  roiPercent             Decimal? @map("roi_percent") @db.Decimal(7,2)
+  minPriceCalc           Decimal? @map("min_price_calc") @db.Decimal(12,2)
+  updatedAt              DateTime @updatedAt @map("updated_at")
+
+  product                Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  company                Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  warehouseMarketplace   WarehouseMarketplace? @relation(fields: [warehouseMarketplaceId], references: [id])
+
+  @@map("product_unit_economics_cache")
+}
+
+// ═══════════════════════════════════════
+// План продаж
+// ═══════════════════════════════════════
+
+model SalesPlanMonthly {
+  id          String   @id @default(uuid())
+  companyId   String   @map("company_id")
+  year        Int
+  month       Int
+  planUnits   Int      @default(0) @map("plan_units")
+  planRevenue Decimal  @default(0) @map("plan_revenue") @db.Decimal(12,2)
+  factUnits   Int      @default(0) @map("fact_units")
+  factRevenue Decimal  @default(0) @map("fact_revenue") @db.Decimal(12,2)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, year, month])
+  @@map("sales_plan_monthly")
+}
+
+// ═══════════════════════════════════════
+// Склад: приход и отгрузки
+// ═══════════════════════════════════════
+
+model IncomingBatch {
+  id                   String   @id @default(uuid())
+  companyId            String   @map("company_id")
+  warehouseInternalId  String   @map("warehouse_internal_id")
+  supplier             String?
+  batchDate            DateTime @map("batch_date")
+  createdAt            DateTime @default(now()) @map("created_at")
+
+  company              Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  warehouseInternal    WarehouseInternal @relation(fields: [warehouseInternalId], references: [id])
+  items                IncomingBatchItem[]
+
+  @@map("incoming_batches")
+}
+
+model IncomingBatchItem {
+  id        String   @id @default(uuid())
+  batchId   String   @map("batch_id")
+  productId String   @map("product_id")
+  quantity  Int
+  costPrice Decimal  @map("cost_price") @db.Decimal(12,2)
+
+  batch     IncomingBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("incoming_batch_items")
+}
+
+model Shipment {
+  id                    String   @id @default(uuid())
+  companyId             String   @map("company_id")
+  toMarketplace         Marketplace @map("to_marketplace")
+  unitId                String?  @map("unit_id")
+  fromWarehouseInternalId String @map("from_warehouse_internal_id")
+  status                ShipmentStatus @default(DRAFT)
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  company               Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  fromWarehouseInternal  WarehouseInternal @relation(fields: [fromWarehouseInternalId], references: [id])
+  items                 ShipmentItem[]
+
+  @@map("shipments")
+}
+
+enum ShipmentStatus {
+  DRAFT
+  ASSEMBLING
+  SHIPPED
+  ACCEPTED
+  CANCELLED
+}
+
+model ShipmentItem {
+  id         String   @id @default(uuid())
+  shipmentId String   @map("shipment_id")
+  productId  String   @map("product_id")
+  quantity   Int
+
+  shipment   Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("shipment_items")
+}
+
+// ═══════════════════════════════════════
+// Канбан
+// ═══════════════════════════════════════
+
+model Board {
+  id        String   @id @default(uuid())
+  companyId String   @map("company_id")
+  title     String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  columns   BoardColumn[]
+
+  @@map("boards")
+}
+
+model BoardColumn {
+  id       String   @id @default(uuid())
+  boardId  String   @map("board_id")
+  title    String
+  position Int      @default(0)
+
+  board    Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  tasks    Task[]
+
+  @@map("board_columns")
+}
+
+model Task {
+  id          String   @id @default(uuid())
+  companyId   String   @map("company_id")
+  boardId     String   @map("board_id")
+  columnId    String   @map("column_id")
+  title       String
+  description String?
+  assigneeId  String?  @map("assignee_id")
+  dueDate     DateTime? @map("due_date")
+  relatedType String?  @map("related_type")
+  relatedId   String?  @map("related_id")
+  position    Int      @default(0)
+  labels      String[] @default([])
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  column      BoardColumn @relation(fields: [columnId], references: [id], onDelete: Cascade)
+  comments    TaskComment[]
+
+  @@map("tasks")
+}
+
+model TaskComment {
+  id        String   @id @default(uuid())
+  taskId    String   @map("task_id")
+  accountId String   @map("account_id")
+  message   String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@map("task_comments")
+}
+
+// ═══════════════════════════════════════
+// Уведомления
+// ═══════════════════════════════════════
+
+model Notification {
+  id          String   @id @default(uuid())
+  companyId   String   @map("company_id")
+  level       NotificationLevel
+  title       String
+  message     String
+  relatedType String?  @map("related_type")
+  relatedId   String?  @map("related_id")
+  isRead      Boolean  @default(false) @map("is_read")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+enum NotificationLevel {
+  CRITICAL
+  IMPORTANT
+  INFO
+}
+
+// ═══════════════════════════════════════
+// API шлюз
+// ═══════════════════════════════════════
+
+model ApiJob {
+  id           String   @id @default(uuid())
+  companyId    String   @map("company_id")
+  marketplace  Marketplace
+  endpointName String   @map("endpoint_name")
+  payloadJson  Json?    @map("payload_json")
+  priority     Int      @default(5)
+  status       ApiJobStatus @default(PENDING)
+  attempts     Int      @default(0)
+  lastError    String?  @map("last_error")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("api_jobs")
+}
+
+enum ApiJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  RATE_LIMITED
+}
+
+model ApiRateLimit {
+  id        String   @id @default(uuid())
+  companyId String   @map("company_id")
+  marketplace Marketplace
+  bucketKey String   @map("bucket_key")
+  tokens    Int      @default(10)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, marketplace, bucketKey])
+  @@map("api_rate_limits")
+}
+
+model ApiRawEvent {
+  id               String   @id @default(uuid())
+  companyId        String   @map("company_id")
+  marketplace      Marketplace
+  endpointName     String   @map("endpoint_name")
+  requestParamsJson Json?   @map("request_params_json")
+  responseJson     Json?    @map("response_json")
+  statusCode       Int?     @map("status_code")
+  isCacheHit       Boolean  @default(false) @map("is_cache_hit")
+  weight           Int      @default(1)
+  durationMs       Int?     @map("duration_ms")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("api_raw_events")
+}
+
+// ═══════════════════════════════════════
+// Owner аудит
+// ═══════════════════════════════════════
+
+model OwnerAudit {
+  id         String   @id @default(uuid())
+  accountId  String   @map("account_id")
+  action     String
+  targetType String?  @map("target_type")
+  targetId   String?  @map("target_id")
+  metaJson   Json?    @map("meta_json")
+  ip         String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  account    Account  @relation(fields: [accountId], references: [id])
+
+  @@map("owner_audit")
+}
